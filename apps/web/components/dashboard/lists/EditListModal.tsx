@@ -89,12 +89,15 @@ export function EditListModal({
   setOpen: userSetOpen,
   list,
   prefill,
+  onCreated,
   children,
 }: {
   open?: boolean;
   setOpen?: (v: boolean) => void;
   list?: ZBookmarkList;
   prefill?: Partial<Omit<ZBookmarkList, "id">>;
+  /** Called after a successful create instead of navigating to the new list. */
+  onCreated?: (list: ZBookmarkList) => void;
   children?: React.ReactNode;
 }) {
   const { t } = useTranslation();
@@ -176,7 +179,11 @@ export function EditListModal({
         description: t("toasts.lists.created"),
       });
       setOpen(false);
-      router.push(`/dashboard/lists/${resp.id}`);
+      if (onCreated) {
+        onCreated(resp);
+      } else {
+        router.push(`/dashboard/lists/${resp.id}`);
+      }
       form.reset();
     },
     onError: onMutationError,

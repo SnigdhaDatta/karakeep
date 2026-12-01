@@ -20,7 +20,7 @@ import { useMediaQuery } from "@/lib/hooks/useMediaQuery";
 import { useTranslation } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check } from "lucide-react";
+import { Check, Plus } from "lucide-react";
 
 import type { ZBookmarkList } from "@karakeep/shared/types/lists";
 import {
@@ -30,6 +30,8 @@ import {
 } from "@karakeep/shared-react/hooks/lists";
 import { useTRPC } from "@karakeep/shared-react/trpc";
 import { listNameFromPath } from "@karakeep/shared/utils/listUtils";
+
+import { EditListModal } from "../lists/EditListModal";
 
 /** Matches on list names only, as an item's value is its id. */
 function filterByName(_value: string, search: string, keywords?: string[]) {
@@ -52,6 +54,9 @@ export default function ManageListsModal({
   const queryClient = useQueryClient();
   const demoMode = !!useClientConfig().demoMode;
   const isTouch = useMediaQuery("(pointer: coarse)");
+  const [search, setSearch] = useState("");
+  const [createListOpen, setCreateListOpen] = useState(false);
+  const [createListName, setCreateListName] = useState("");
 
   const { data: allLists, isPending: isAllListsPending } = useBookmarkLists(
     undefined,
@@ -118,65 +123,109 @@ export default function ManageListsModal({
     mutate({ bookmarkId, listId: list.id });
   };
 
+  const trimmedSearch = search.trim();
+  const createListLabel = trimmedSearch
+    ? t("lists.create_named", { name: trimmedSearch })
+    : t("lists.create_new");
+
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogContent
-        className="gap-0 overflow-hidden p-0 sm:max-w-sm"
-        // The search takes the focus once it's there, rather than the close button
-        onOpenAutoFocus={(e) => e.preventDefault()}
+    <>
+      <Dialog
+        open={open}
+        onOpenChange={(nextOpen) => {
+          setOpen(nextOpen);
+          if (!nextOpen) {
+            setSearch("");
+          }
+        }}
       >
-        <DialogHeader className="p-4 pr-12">
-          <DialogTitle>{t("actions.manage_lists")}</DialogTitle>
-        </DialogHeader>
-        {isAllListsPending || isMembershipPending ? (
-          <LoadingSpinner className="my-4" />
-        ) : (
-          <Command filter={filterByName} className="bg-transparent">
-            <div className="border-t">
-              <CommandInput
-                placeholder={t("preview.lists_search")}
-                // On touch screens the keyboard would cover the list to pick from
-                autoFocus={!isTouch}
-              />
-            </div>
-            <CommandList className="max-h-72">
-              <CommandEmpty>{t("preview.lists_none_found")}</CommandEmpty>
-              <CommandGroup>
-                {editablePaths?.map((path) => {
-                  const list = path[path.length - 1];
-                  const name = listNameFromPath(path);
-                  const isMember = memberIds.has(list.id);
-                  return (
-                    <CommandItem
-                      key={list.id}
-                      value={list.id}
-                      keywords={[name]}
-                      aria-checked={isMember}
-                      disabled={demoMode}
-                      className="cursor-pointer max-sm:min-h-11 [@media(pointer:coarse)]:min-h-11"
-                      onSelect={() => toggle(list)}
-                    >
-                      <span
-                        aria-hidden
-                        className={cn(
-                          "flex size-4 shrink-0 items-center justify-center rounded-[4px] border border-input",
-                          isMember && "border-primary bg-primary",
-                        )}
+        <DialogContent
+          className="gap-0 overflow-hidden p-0 sm:max-w-sm"
+          // The search takes the focus once it's there, rather than the close button
+          onOpenAutoFocus={(e) => e.preventDefault()}
+        >
+          <DialogHeader className="p-4 pr-12">
+            <DialogTitle>{t("actions.manage_lists")}</DialogTitle>
+          </DialogHeader>
+          {isAllListsPending || isMembershipPending ? (
+            <LoadingSpinner className="my-4" />
+          ) : (
+            <Command filter={filterByName} className="bg-transparent">
+              <div className="border-t">
+                <CommandInput
+                  placeholder={t("preview.lists_search")}
+                  value={search}
+                  onValueChange={setSearch}
+                  // On touch screens the keyboard would cover the list to pick from
+                  autoFocus={!isTouch}
+                />
+              </div>
+              <CommandList className="max-h-72">
+                <CommandEmpty>{t("preview.lists_none_found")}</CommandEmpty>
+                <CommandGroup>
+                  {editablePaths?.map((path) => {
+                    const list = path[path.length - 1];
+                    const name = listNameFromPath(path);
+                    const isMember = memberIds.has(list.id);
+                    return (
+                      <CommandItem
+                        key={list.id}
+                        value={list.id}
+                        keywords={[name]}
+                        aria-checked={isMember}
+                        disabled={demoMode}
+                        className="cursor-pointer max-sm:min-h-11 [@media(pointer:coarse)]:min-h-11"
+                        onSelect={() => toggle(list)}
                       >
-                        {isMember && (
-                          <Check className="!size-3 text-primary-foreground" />
-                        )}
-                      </span>
-                      <span className="min-w-0 truncate">{name}</span>
-                    </CommandItem>
-                  );
-                })}
-              </CommandGroup>
-            </CommandList>
-          </Command>
-        )}
-      </DialogContent>
-    </Dialog>
+                        <span
+                          aria-hidden
+                          className={cn(
+                            "flex size-4 shrink-0 items-center justify-center rounded-[4px] border border-input",
+                            isMember && "border-primary bg-primary",
+                          )}
+                        >
+                          {isMember && (
+                            <Check className="!size-3 text-primary-foreground" />
+                          )}
+                        </span>
+                        <span className="min-w-0 truncate">{name}</span>
+                      </CommandItem>
+                    );
+                  })}
+                  {/* The value must track the search, otherwise cmdk keeps stale keywords and filters this row out. */}
+                  <CommandItem
+                    value={createListLabel}
+                    keywords={[createListLabel, trimmedSearch]}
+                    disabled={demoMode}
+                    className="cursor-pointer max-sm:min-h-11 [@media(pointer:coarse)]:min-h-11"
+                    onSelect={() => {
+                      setCreateListName(trimmedSearch);
+                      setCreateListOpen(true);
+                    }}
+                  >
+                    <Plus className="size-4 shrink-0" />
+                    <span className="min-w-0 truncate">{createListLabel}</span>
+                  </CommandItem>
+                </CommandGroup>
+              </CommandList>
+            </Command>
+          )}
+        </DialogContent>
+      </Dialog>
+      <EditListModal
+        open={createListOpen}
+        setOpen={setCreateListOpen}
+        prefill={{ name: createListName || undefined, type: "manual" }}
+        onCreated={(list) => {
+          setSearch("");
+          setCreateListName("");
+          // Smart lists don't take bookmarks by hand, so only add the manual ones.
+          if (list.type === "manual") {
+            addToList({ bookmarkId, listId: list.id });
+          }
+        }}
+      />
+    </>
   );
 }
 
